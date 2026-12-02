@@ -1,0 +1,104 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      # The repo intentionally has no windows/ platform folder (it cannot be
+      # generated on a Linux host). Generate it here, then restore our own
+      # lib/, pubspec.yaml and test/ over anything flutter create touched.
+      - name: Generate Windows platform files
+        shell: bash
+        run: |
+          mkdir -p /tmp/app_backup
+          cp -r lib /tmp/app_backup/lib
+          cp pubspec.yaml /tmp/app_backup/pubspec.yaml
+          cp -r test /tmp/app_backup/test
+          flutter create --platforms=windows --project-name playhub_manager .
+          cp -r /tmp/app_backup/lib .
+          cp /tmp/app_backup/pubspec.yaml .
+          cp -r /tmp/app_backup/test .
+          ls windows
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Verify exe
+        shell: pwsh
+        run: |
+          $exe = "build/windows/x64/runner/Release/playhub_manager.exe"
+          if (-not (Test-Path $exe)) { throw "EXE not found: $exe" }
+          Write-Host "EXE bytes:" (Get-Item $exe).Length
+          Write-Host "EXE SHA256:" (Get-FileHash $exe -Algorithm SHA256).Hash
+          Get-ChildItem build/windows/x64/runner/Release | Format-Table Name, Length
+
+      - name: Zip release folder (exe + flutter_windows.dll + data)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath playhub-manager-windows-v1.2.0-phase1.zip
+          Write-Host "ZIP bytes:" (Get-Item playhub-manager-windows-v1.2.0-phase1.zip).Length
+          Write-Host "ZIP SHA256:" (Get-FileHash playhub-manager-windows-v1.2.0-phase1.zip -Algorithm SHA256).Hash
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: playhub-manager-windows
+          path: playhub-manager-windows-v1.2.0-phase1.zip
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.0-phase1
+          name: PlayHub Manager v1.2.0 — Phase 1 (Windows)
+          body: |
+            PlayHub Manager — Phase 1 (Core), Windows build.
+
+            Gaming Café management: stations/partitions, sessions with live
+            timer, pricing with price snapshot, dashboard, admin setup +
+            employee login with forced password change, audit log.
+            Arabic RTL, offline-first (local SQLite).
+
+            First run: create the Admin password (there is no built-in
+            password). Then add your stations (default 4 PS4 partitions)
+            from Settings and create employee accounts.
+
+            Install: unzip and run playhub_manager.exe (keep
+            flutter_windows.dll and the data/ folder next to it).
+          files: playhub-manager-windows-v1.2.0-phase1.zip
+          draft: false
+          prerelease: false
