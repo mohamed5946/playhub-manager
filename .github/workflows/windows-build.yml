@@ -42,6 +42,10 @@ jobs:
           cp -r /tmp/app_backup/lib .
           cp /tmp/app_backup/pubspec.yaml .
           cp -r /tmp/app_backup/test .
+          # flutter create regenerates a default test/widget_test.dart that
+          # references a non-existent MyApp widget — remove it, we ship our
+          # own tests (pricing + session) only.
+          rm -f test/widget_test.dart
           ls windows
 
       - name: Install dependencies

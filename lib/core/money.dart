@@ -39,7 +39,7 @@ class PasswordHasher {
   }
 
   static String hash(String password, String salt) {
-    var data = utf8.encode('$salt|$password|$salt');
+    List<int> data = utf8.encode('$salt|$password|$salt');
     for (var i = 0; i < _rounds; i++) {
       data = sha256.convert(data).bytes;
     }

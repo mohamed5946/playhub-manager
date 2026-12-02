@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'money.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'db.dart';
@@ -145,3 +146,4 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardStats>((ref) async
     playMinutesToday: playMins,
     totalStations: allStations.length,
   );
+});

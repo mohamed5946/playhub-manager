@@ -1,3 +1,4 @@
+import 'money.dart';
 enum UserRole { admin, manager, cashier }
 
 class User {
