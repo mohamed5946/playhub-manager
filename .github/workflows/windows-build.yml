@@ -86,6 +86,70 @@ jobs:
           name: playhub-manager-windows
           path: playhub-manager-windows-v1.2.0-phase1.zip
 
+      # Real Windows installer (Inno Setup): installs to
+      # C:\Program Files\PlayHub Manager, desktop icon, Start menu
+      # entry, uninstaller. Unsigned — Windows SmartScreen will warn
+      # on first run; choose "Run anyway" / "More info".
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC not found: $iscc" }
+          & $iscc installer\playhub-manager.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Verify installer
+        shell: pwsh
+        run: |
+          $setup = "playhub-manager-setup-v1.2.0-phase1.exe"
+          if (-not (Test-Path $setup)) { throw "Setup not found: $setup" }
+          Write-Host "Setup bytes:" (Get-Item $setup).Length
+          Write-Host "Setup SHA256:" (Get-FileHash $setup -Algorithm SHA256).Hash
+
+      # Best-effort smoke test: silently install the setup on this
+      # runner, launch the installed app, screenshot the first
+      # screen (Admin setup). GitHub runners may have no usable
+      # desktop, so this step must never fail the build.
+      - name: Silent install + screenshot (best effort)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $setup = ".\playhub-manager-setup-v1.2.0-phase1.exe"
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/TASKS=desktopicon" -Wait
+          $exe = "C:\Program Files\PlayHub Manager\playhub_manager.exe"
+          if (Test-Path $exe) { Write-Host "Installed exe found: $exe" } else { throw "Installed exe not found" }
+          $desktopIcon = "$env:PUBLIC\Desktop\PlayHub Manager.lnk"
+          if (Test-Path $desktopIcon) { Write-Host "Desktop icon found: $desktopIcon" } else { Write-Host "Desktop icon NOT found (checked $desktopIcon)" }
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 12
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("$pwd\screenshot-admin-setup.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+          Write-Host "Screenshot saved: screenshot-admin-setup.png"
+          if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          $proc | Format-Table Id, HasExited
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: playhub-manager-setup
+          path: playhub-manager-setup-v1.2.0-phase1.exe
+
+      - name: Upload screenshot artifact
+        if: hashFiles('screenshot-admin-setup.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: playhub-manager-screenshot
+          path: screenshot-admin-setup.png
+
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -104,8 +168,18 @@ jobs:
             password). Then add your stations (default 4 PS4 partitions)
             from Settings and create employee accounts.
 
-            Install: unzip and run playhub_manager.exe (keep
-            flutter_windows.dll and the data/ folder next to it).
-          files: playhub-manager-windows-v1.2.0-phase1.zip
+            Install (recommended): run playhub-manager-setup-v1.2.0-phase1.exe —
+            installs to C:\Program Files\PlayHub Manager with a desktop
+            icon and Start menu entry, plus an uninstaller. The setup is
+            unsigned, so Windows SmartScreen will warn on first run;
+            choose "Run anyway" / "More info".
+
+            Portable (no install): unzip
+            playhub-manager-windows-v1.2.0-phase1.zip and run
+            playhub_manager.exe (keep flutter_windows.dll and the data/
+            folder next to it).
+          files: |
+            playhub-manager-windows-v1.2.0-phase1.zip
+            playhub-manager-setup-v1.2.0-phase1.exe
           draft: false
           prerelease: false
