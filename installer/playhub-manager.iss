@@ -31,8 +31,9 @@ OutputDir=..
 OutputBaseFilename=playhub-manager-setup-v1.2.0-phase1
 Compression=lzma2
 SolidCompression=yes
-SetupIconFile=..\build\windows\x64\runner\Release\{#MyAppExeName}
-; Setup icon taken from the built exe (path relative to this script).
+; No SetupIconFile: ISCC rejects the Flutter-built exe as an icon
+; source ("Resource update error: Icon file is invalid"), so the
+; setup program uses Inno Setup's default icon instead.
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
